@@ -1,0 +1,24 @@
+# Plan
+
+Raqib estimates the remaining useful life (RUL) of turbofan engines from their sensor history and flags abnormal behaviour. It is built in four steps.
+
+## Day 1: data and baselines
+- Loader for the NASA C-MAPSS sets FD001 to FD004 with checksum verification.
+- Training target: remaining cycles, capped at 125 because early-life degradation is not observable.
+- Preprocessing fitted on training data only: drop flat sensors, find operating conditions, normalise each sensor per condition.
+- Sliding windows per engine, tabular features per window (level, spread, trend).
+- Baselines: ridge regression and gradient boosting, with quantile models for an interval.
+- Metrics: RMSE, MAE, NASA asymmetric score, interval coverage. Validation split by engine, never by row.
+
+## Day 2: deep models
+- 1D-CNN and LSTM in PyTorch on raw windows, Monte Carlo dropout and quantile heads for intervals.
+- Training CLI with early stopping, seeded runs and a JSON record per run.
+- Results table across the four sets.
+
+## Day 3: service
+- FastAPI service that receives sensor readings per engine, keeps each engine's recent window and returns RUL with an interval.
+- Anomaly score from a reconstruction model trained on healthy cycles, drift check against training statistics, alerts.
+
+## Day 4: dashboard and packaging
+- React and TypeScript fleet view: engines ranked by risk, RUL trend with interval, sensor charts, alerts.
+- Docker Compose, CI, README with results.
