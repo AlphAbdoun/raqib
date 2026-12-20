@@ -2,29 +2,27 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import Ridge
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from raqib.base import RulModel
 from raqib.windows import window_features
 
 MODELS = ("ridge", "gbm")
 
 
-@dataclass
-class Baseline:
-    """Point model plus, for gbm, two quantile models giving an interval of chosen coverage."""
+class Baseline(RulModel):
+    """Point model plus, for gbm, two quantile models whose interval is then conformally calibrated."""
 
-    kind: str = "gbm"
-    interval: float = 0.8
-    seed: int = 0
-    max_rul: float = 125.0
-    models: dict[str, object] = field(default_factory=dict)
-    widen: float = 0.0
+    def __init__(self, kind: str = "gbm", **kwargs) -> None:
+        super().__init__(**kwargs)
+        if kind not in MODELS:
+            raise ValueError(f"unknown model {kind}")
+        self.kind = kind
+        self.models: dict[str, object] = {}
 
     def _gbm(self, **loss) -> HistGradientBoostingRegressor:
         return HistGradientBoostingRegressor(
@@ -32,9 +30,7 @@ class Baseline:
             l2_regularization=1.0, early_stopping=True, validation_fraction=0.1, random_state=self.seed, **loss,
         )  # fmt: skip
 
-    def fit(self, windows: np.ndarray, targets: np.ndarray) -> Baseline:
-        if self.kind not in MODELS:
-            raise ValueError(f"unknown model {self.kind}")
+    def fit(self, windows, targets, stop=None) -> Baseline:
         features = window_features(windows)
         if self.kind == "ridge":
             self.models = {"point": make_pipeline(StandardScaler(), Ridge(alpha=1.0)).fit(features, targets)}
@@ -47,27 +43,6 @@ class Baseline:
         }
         return self
 
-    def calibrate(self, windows: np.ndarray, targets: np.ndarray) -> float:
-        """Conformalised quantile regression on engines the model never saw: widen both bounds by
-        the score quantile that makes the interval reach its nominal coverage on those engines."""
-        if "low" not in self.models:
-            return 0.0
-        self.widen = 0.0
-        raw = self.predict(windows)
-        scores = np.maximum(raw["low"] - targets, targets - raw["high"])
-        n = len(scores)
-        level = min(1.0, np.ceil((n + 1) * self.interval) / n)
-        self.widen = float(np.quantile(scores, level, method="higher"))
-        return self.widen
-
-    def predict(self, windows: np.ndarray) -> dict[str, np.ndarray]:
+    def raw(self, windows: np.ndarray) -> dict[str, np.ndarray]:
         features = window_features(windows)
-        out = {name: model.predict(features) for name, model in self.models.items()}
-        if "low" in out:
-            out["low"] = out["low"] - self.widen
-            out["high"] = out["high"] + self.widen
-        out = {name: np.clip(values, 0, self.max_rul) for name, values in out.items()}
-        if "low" in out:
-            out["low"] = np.minimum(out["low"], out["point"])
-            out["high"] = np.maximum(out["high"], out["point"])
-        return out
+        return {name: model.predict(features) for name, model in self.models.items()}
