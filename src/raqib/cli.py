@@ -24,6 +24,8 @@ def build_parser() -> argparse.ArgumentParser:
     base.add_argument("--dataset", choices=[*DATASETS, "all"], default="FD001")
     base.add_argument("--model", choices=MODELS, default="gbm")
     base.add_argument("--epochs", type=int, default=40)
+    base.add_argument("--members", type=int, default=1, help="seeds averaged for cnn and lstm")
+    base.add_argument("--smooth", type=float, help="exponential smoothing of sensors, default 0.3 for cnn and lstm")
     base.add_argument("--save-model", type=Path, help="folder to keep the trained model and its preprocessing")
     base.add_argument("--window", type=int, default=30)
     base.add_argument("--seed", type=int, default=0)
@@ -39,7 +41,11 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     names = DATASETS if args.dataset == "all" else (args.dataset,)
     for name in names:
-        config = RunConfig(dataset=name, model=args.model, window=args.window, seed=args.seed, epochs=args.epochs)
+        smoothing = args.smooth if args.smooth is not None else (0.3 if args.model in ("cnn", "lstm") else 0.0)
+        config = RunConfig(
+            dataset=name, model=args.model, window=args.window, seed=args.seed,
+            epochs=args.epochs, members=args.members, smooth=smoothing,
+        )  # fmt: skip
         target = args.save_model / f"{name}_{args.model}" if args.save_model else None
         record = run(config, args.data, target)
         path = save(record, args.runs)

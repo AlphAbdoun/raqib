@@ -17,7 +17,7 @@ from raqib.baselines import Baseline
 from raqib.data import DEFAULT_RUL_CAP, add_rul, load, split_units
 from raqib.metrics import report
 from raqib.preprocess import SensorPipeline
-from raqib.windows import last_windows, training_windows
+from raqib.windows import last_windows, smooth, training_windows
 
 
 @dataclass(frozen=True)
@@ -30,6 +30,8 @@ class RunConfig:
     interval: float = 0.8
     seed: int = 0
     epochs: int = 40
+    members: int = 1
+    smooth: float = 0.0
 
 
 def make_model(config: RunConfig) -> RulModel:
@@ -39,7 +41,7 @@ def make_model(config: RunConfig) -> RulModel:
     from raqib.deep import ARCHITECTURES, SequenceModel
 
     if config.model in ARCHITECTURES:
-        return SequenceModel(config.model, epochs=config.epochs, **common)
+        return SequenceModel(config.model, epochs=config.epochs, members=config.members, **common)
     raise ValueError(f"unknown model {config.model}")
 
 
@@ -57,15 +59,19 @@ def run(config: RunConfig, data_root: Path, model_dir: Path | None = None) -> di
     fit_part, held_part = split_units(labelled, config.validation, seed=config.seed)
 
     pipe = SensorPipeline().fit(fit_part)
-    x, y, _ = training_windows(pipe.transform(fit_part), pipe.sensors, config.window)
-    hx, hy, hunits = training_windows(pipe.transform(held_part), pipe.sensors, config.window)
+
+    def prepare(frame):
+        return smooth(pipe.transform(frame), pipe.sensors, config.smooth)
+
+    x, y, _ = training_windows(prepare(fit_part), pipe.sensors, config.window)
+    hx, hy, hunits = training_windows(prepare(held_part), pipe.sensors, config.window)
     part = roles(hunits)
 
     model = make_model(config).fit(x, y, stop=(hx[part["stop"]], hy[part["stop"]]))
     calibrator = model.calibrate(hx[part["calibrate"]], hy[part["calibrate"]])
     validation = _score(model, hx[part["check"]], hy[part["check"]])
 
-    tx, units = last_windows(pipe.transform(split.test), pipe.sensors, config.window)
+    tx, units = last_windows(prepare(split.test), pipe.sensors, config.window)
     true = np.minimum(split.test_rul.loc[units].to_numpy(np.float64), config.rul_cap)
     test = _score(model, tx, true)
 

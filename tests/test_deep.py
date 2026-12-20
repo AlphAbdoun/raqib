@@ -51,6 +51,15 @@ def test_save_and_load_give_the_same_predictions(tmp_path):
         np.testing.assert_allclose(model.predict(x[:50])[key], loaded.predict(x[:50])[key], rtol=1e-5)
 
 
+def test_members_are_averaged_and_saved(tmp_path):
+    x, y, _ = windows_for(5, units=5)
+    model = SequenceModel("cnn", epochs=2, members=3, threads=2).fit(x, y)
+    assert len(model.nets) == 3 and {h["member"] for h in model.history} == {0, 1, 2}
+    model.save(tmp_path)
+    loaded = SequenceModel.load(tmp_path)
+    np.testing.assert_allclose(model.raw(x[:30])["point"], loaded.raw(x[:30])["point"], rtol=1e-5)
+
+
 def test_training_is_reproducible():
     x, y, _ = windows_for(4, units=5)
     a = SequenceModel("cnn", epochs=2, seed=7, threads=1).fit(x, y).raw(x[:20])["point"]
