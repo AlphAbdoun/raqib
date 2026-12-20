@@ -6,6 +6,16 @@ import numpy as np
 import pandas as pd
 
 
+def smooth(frame: pd.DataFrame, sensors: list[str], alpha: float) -> pd.DataFrame:
+    """Causal exponential smoothing per engine: each cycle only sees its own past, so the same
+    transform can run on a live stream."""
+    if not alpha:
+        return frame
+    out = frame.sort_values(["unit", "cycle"]).copy()
+    out[sensors] = out.groupby("unit", sort=False)[sensors].transform(lambda c: c.ewm(alpha=alpha).mean())
+    return out
+
+
 def _engine_values(frame: pd.DataFrame, sensors: list[str]):
     for unit, engine in frame.sort_values(["unit", "cycle"]).groupby("unit", sort=True):
         rul = engine["rul"].to_numpy(np.float32) if "rul" in engine else None

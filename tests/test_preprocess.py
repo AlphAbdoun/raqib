@@ -66,3 +66,16 @@ def test_window_features_capture_trend():
     features = window_features(np.concatenate([rising, flat]))
     assert features.shape == (2, 5)
     assert features[0, 3] > 0 and features[1, 3] == 0
+
+
+def test_smoothing_is_causal_and_per_engine(fleet):
+    from raqib.windows import smooth
+
+    frame = fleet[["unit", "cycle", "s2"]].copy()
+    smoothed = smooth(frame, ["s2"], 0.3)
+    one = smoothed[smoothed.unit == 1]["s2"].to_numpy()
+    raw = frame[frame.unit == 1]["s2"].to_numpy()
+    assert one[0] == raw[0]
+    cut = smooth(frame[frame.cycle <= 30], ["s2"], 0.3)
+    np.testing.assert_allclose(cut[cut.unit == 1]["s2"].to_numpy(), one[:30])
+    assert smooth(frame, ["s2"], 0.0) is frame
