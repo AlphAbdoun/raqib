@@ -5,9 +5,10 @@ Remaining useful life estimation and early warning for engine fleets, trained on
 Work in progress, built in four steps: see [docs/PLAN.md](docs/PLAN.md). Current results are in [docs/RESULTS.md](docs/RESULTS.md).
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev,deep]"
 raqib fetch --data data
-raqib baseline --data data --dataset all --model gbm
+raqib train --data data --dataset all --model gbm --save-model models
+raqib train --data data --dataset FD004 --model lstm --members 5
 pytest
 ```
 

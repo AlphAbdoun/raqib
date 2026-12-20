@@ -11,7 +11,8 @@ Raqib estimates the remaining useful life (RUL) of turbofan engines from their s
 - Metrics: RMSE, MAE, NASA asymmetric score, interval coverage. Validation split by engine, never by row.
 
 ## Day 2: deep models
-- 1D-CNN and LSTM in PyTorch on raw windows, Monte Carlo dropout and quantile heads for intervals.
+- 1D-CNN and LSTM in PyTorch on raw windows, quantile heads for intervals, averaged over seeds.
+- Interval calibration per band of predicted RUL.
 - Training CLI with early stopping, seeded runs and a JSON record per run.
 - Results table across the four sets.
 
