@@ -8,8 +8,11 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+import joblib
 import numpy as np
 
+from raqib.base import RulModel
+from raqib.baselines import MODELS as BASELINES
 from raqib.baselines import Baseline
 from raqib.data import DEFAULT_RUL_CAP, add_rul, load, split_units
 from raqib.metrics import report
@@ -23,12 +26,31 @@ class RunConfig:
     model: str = "gbm"
     window: int = 30
     rul_cap: int = DEFAULT_RUL_CAP
-    validation: float = 0.2
+    validation: float = 0.3
     interval: float = 0.8
     seed: int = 0
+    epochs: int = 40
 
 
-def run(config: RunConfig, data_root: Path) -> dict:
+def make_model(config: RunConfig) -> RulModel:
+    common = {"interval": config.interval, "seed": config.seed, "max_rul": config.rul_cap}
+    if config.model in BASELINES:
+        return Baseline(config.model, **common)
+    from raqib.deep import ARCHITECTURES, SequenceModel
+
+    if config.model in ARCHITECTURES:
+        return SequenceModel(config.model, epochs=config.epochs, **common)
+    raise ValueError(f"unknown model {config.model}")
+
+
+def roles(units: np.ndarray) -> dict[str, np.ndarray]:
+    """Held-out engines take turns: one third stops training, one third calibrates the interval,
+    one third checks the calibrated model. No engine serves two roles."""
+    ordered = np.unique(units)
+    return {name: np.isin(units, ordered[i::3]) for i, name in enumerate(("stop", "calibrate", "check"))}
+
+
+def run(config: RunConfig, data_root: Path, model_dir: Path | None = None) -> dict:
     started = time.perf_counter()
     split = load(config.dataset, data_root)
     labelled = add_rul(split.train, cap=config.rul_cap)
@@ -36,25 +58,27 @@ def run(config: RunConfig, data_root: Path) -> dict:
 
     pipe = SensorPipeline().fit(fit_part)
     x, y, _ = training_windows(pipe.transform(fit_part), pipe.sensors, config.window)
-    model = Baseline(config.model, interval=config.interval, seed=config.seed, max_rul=config.rul_cap).fit(x, y)
+    hx, hy, hunits = training_windows(pipe.transform(held_part), pipe.sensors, config.window)
+    part = roles(hunits)
 
-    held = pipe.transform(held_part)
-    hx, hy, hunits = training_windows(held, pipe.sensors, config.window)
-    # Half the held-out engines calibrate the interval, the other half check it.
-    calib = np.isin(hunits, np.unique(hunits)[::2])
-    widen = model.calibrate(hx[calib], hy[calib])
-    validation = _score(model, hx[~calib], hy[~calib])
+    model = make_model(config).fit(x, y, stop=(hx[part["stop"]], hy[part["stop"]]))
+    calibrator = model.calibrate(hx[part["calibrate"]], hy[part["calibrate"]])
+    validation = _score(model, hx[part["check"]], hy[part["check"]])
 
     tx, units = last_windows(pipe.transform(split.test), pipe.sensors, config.window)
     true = np.minimum(split.test_rul.loc[units].to_numpy(np.float64), config.rul_cap)
     test = _score(model, tx, true)
+
+    if model_dir is not None:
+        save_model(model, pipe, config, model_dir)
 
     return {
         "config": asdict(config),
         "sensors": pipe.sensors,
         "conditions": pipe.conditions,
         "train_windows": int(len(x)),
-        "interval_widen": round(widen, 3),
+        "interval_widen": [round(w, 3) for w in calibrator.widen] if calibrator else None,
+        "history": getattr(model, "history", None),
         "validation": validation,
         "test": test,
         "seconds": round(time.perf_counter() - started, 2),
@@ -62,7 +86,20 @@ def run(config: RunConfig, data_root: Path) -> dict:
     }
 
 
-def _score(model: Baseline, windows: np.ndarray, true: np.ndarray) -> dict:
+def save_model(model: RulModel, pipe: SensorPipeline, config: RunConfig, folder: Path) -> Path:
+    """Everything serving needs: the fitted preprocessing, the window length and the model."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "pipeline.json").write_text(
+        json.dumps({"pipeline": pipe.to_dict(), "config": asdict(config)}, indent=2) + "\n"
+    )
+    if isinstance(model, Baseline):
+        joblib.dump(model, folder / "baseline.joblib")
+    else:
+        model.save(folder)
+    return folder
+
+
+def _score(model: RulModel, windows: np.ndarray, true: np.ndarray) -> dict:
     pred = model.predict(windows)
     return report(true, pred["point"], pred.get("low"), pred.get("high"))
 

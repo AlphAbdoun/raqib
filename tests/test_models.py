@@ -52,7 +52,7 @@ def test_gbm_interval_brackets_the_point_and_covers_most_targets():
 
 def test_unknown_model():
     with pytest.raises(ValueError):
-        Baseline("forest").fit(np.zeros((2, 3, 1)), np.zeros(2))
+        Baseline("forest")
 
 
 def test_cli_runs_a_baseline_and_saves_the_record(tmp_path, capsys):
@@ -62,7 +62,7 @@ def test_cli_runs_a_baseline_and_saves_the_record(tmp_path, capsys):
     test.to_csv(tmp_path / "test_FD001.txt", sep=" ", header=False, index=False)
     (tmp_path / "RUL_FD001.txt").write_text("\n".join(str(60 + 5 * i) for i in range(10)) + "\n")
     runs = tmp_path / "runs"
-    assert main(["baseline", "--data", str(tmp_path), "--model", "ridge", "--window", "15", "--runs", str(runs)]) == 0
+    assert main(["train", "--data", str(tmp_path), "--model", "ridge", "--window", "15", "--runs", str(runs)]) == 0
     line = json.loads(capsys.readouterr().out.strip())
     assert line["model"] == "ridge" and "rmse" in line
     [saved] = runs.glob("*.json")
@@ -76,12 +76,13 @@ def test_conformal_calibration_reaches_nominal_coverage():
     tx, ty, _ = windows_for(7)
     model = Baseline("gbm", interval=0.9).fit(x, y)
     before = coverage(ty, *(model.predict(tx)[k] for k in ("low", "high")))
-    widen = model.calibrate(cx, cy)
+    calibrator = model.calibrate(cx, cy)
     after = coverage(ty, *(model.predict(tx)[k] for k in ("low", "high")))
-    assert widen >= 0 and after >= before
+    assert calibrator is not None and len(calibrator.widen) == 3
+    assert after >= before
     assert after > 0.8
 
 
 def test_ridge_needs_no_calibration():
     x, y, _ = windows_for(8)
-    assert Baseline("ridge").fit(x, y).calibrate(x, y) == 0.0
+    assert Baseline("ridge").fit(x, y).calibrate(x, y) is None

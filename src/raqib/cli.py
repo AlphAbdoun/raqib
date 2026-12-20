@@ -1,4 +1,4 @@
-"""raqib fetch | raqib baseline"""
+"""raqib fetch | raqib train"""
 
 from __future__ import annotations
 
@@ -6,9 +6,10 @@ import argparse
 import json
 from pathlib import Path
 
-from raqib.baselines import MODELS
 from raqib.data import DATASETS, fetch
 from raqib.experiment import RunConfig, run, save
+
+MODELS = ("ridge", "gbm", "cnn", "lstm")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,10 +19,12 @@ def build_parser() -> argparse.ArgumentParser:
     get = commands.add_parser("fetch", help="download C-MAPSS and verify checksums")
     get.add_argument("--data", type=Path, default=Path("data"))
 
-    base = commands.add_parser("baseline", help="train and score a tabular baseline")
+    base = commands.add_parser("train", help="train and score a model, keep a record of the run")
     base.add_argument("--data", type=Path, default=Path("data"))
     base.add_argument("--dataset", choices=[*DATASETS, "all"], default="FD001")
     base.add_argument("--model", choices=MODELS, default="gbm")
+    base.add_argument("--epochs", type=int, default=40)
+    base.add_argument("--save-model", type=Path, help="folder to keep the trained model and its preprocessing")
     base.add_argument("--window", type=int, default=30)
     base.add_argument("--seed", type=int, default=0)
     base.add_argument("--runs", type=Path, default=Path("runs"))
@@ -36,8 +39,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     names = DATASETS if args.dataset == "all" else (args.dataset,)
     for name in names:
-        config = RunConfig(dataset=name, model=args.model, window=args.window, seed=args.seed)
-        record = run(config, args.data)
+        config = RunConfig(dataset=name, model=args.model, window=args.window, seed=args.seed, epochs=args.epochs)
+        target = args.save_model / f"{name}_{args.model}" if args.save_model else None
+        record = run(config, args.data, target)
         path = save(record, args.runs)
         print(json.dumps({"dataset": name, "model": args.model, **record["test"], "saved": str(path)}))
     return 0
