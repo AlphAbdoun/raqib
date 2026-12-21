@@ -58,3 +58,18 @@ Reproduce:
 raqib train --data data --dataset all --model gbm --save-model models
 raqib train --data data --dataset all --model lstm --members 5 --save-model models
 ```
+
+## Day 3: alerts in the live service
+
+The check engines (held out from training, calibration and early stopping, and run to failure) were replayed cycle by cycle through the service with the gradient boosting model. An alert's lead time is how many cycles before the last recorded cycle it first fired. Thresholds: warning at 30 predicted cycles, critical at 15, anomaly after 3 cycles above the healthy limit.
+
+| Set | Engines | RUL warning: engines, median lead, earliest-to-fail lead | RUL critical: median, min | Anomaly: engines, median lead |
+|---|---|---|---|---|
+| FD001 | 10 | 10 of 10, 30, 23 | 17, 13 | 10 of 10, 27.5 |
+| FD002 | 26 | 26 of 26, 28, 18 | 14.5, 9 | 21 of 26, 22 |
+| FD003 | 10 | 10 of 10, 29, 17 | 14.5, 5 | 10 of 10, 38 |
+| FD004 | 25 | 25 of 25, 29, 15 | 14, 7 | 21 of 25, 27 |
+
+Every check engine received a maintenance warning before failing. The anomaly score, which knows nothing about RUL, independently flags most engines about a month of cycles ahead; on a few engines it fired in the last cycles only, which is why it complements rather than replaces the RUL alert.
+
+Throughput on a laptop-class CPU: 20 engines replayed with one request per fleet tick, about 320 readings a second including a fresh RUL, interval and health score per engine per tick.

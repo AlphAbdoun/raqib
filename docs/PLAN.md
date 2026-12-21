@@ -18,7 +18,7 @@ Raqib estimates the remaining useful life (RUL) of turbofan engines from their s
 
 ## Day 3: service
 - FastAPI service that receives sensor readings per engine, keeps each engine's recent window and returns RUL with an interval.
-- Anomaly score from a reconstruction model trained on healthy cycles, drift check against training statistics, alerts.
+- Anomaly score from PCA monitoring (T2 and SPE) fitted on healthy cycles, PSI drift check against training statistics, alerts with lead times measured on held-out engines.
 
 ## Day 4: dashboard and packaging
 - React and TypeScript fleet view: engines ranked by risk, RUL trend with interval, sensor charts, alerts.
