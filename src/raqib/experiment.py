@@ -15,6 +15,7 @@ from raqib.base import RulModel
 from raqib.baselines import MODELS as BASELINES
 from raqib.baselines import Baseline
 from raqib.data import DEFAULT_RUL_CAP, add_rul, load, split_units
+from raqib.health import HEALTHY_RUL, DriftReference, HealthModel
 from raqib.metrics import report
 from raqib.preprocess import SensorPipeline
 from raqib.windows import last_windows, smooth, training_windows
@@ -77,6 +78,7 @@ def run(config: RunConfig, data_root: Path, model_dir: Path | None = None) -> di
 
     if model_dir is not None:
         save_model(model, pipe, config, model_dir)
+        save_monitors(prepare(fit_part), pipe.sensors, model_dir)
 
     return {
         "config": asdict(config),
@@ -103,6 +105,18 @@ def save_model(model: RulModel, pipe: SensorPipeline, config: RunConfig, folder:
     else:
         model.save(folder)
     return folder
+
+
+def save_monitors(frame, sensors: list[str], folder: Path) -> None:
+    """Health and drift references from the training engines, stored next to the model."""
+    values = frame[sensors].to_numpy(np.float64)
+    healthy = values[frame["rul"].to_numpy() >= HEALTHY_RUL]
+    (folder / "monitors.json").write_text(
+        json.dumps(
+            {"health": HealthModel.fit(healthy).to_dict(), "drift": DriftReference.fit(values, sensors).to_dict()}
+        )
+        + "\n"
+    )
 
 
 def _score(model: RulModel, windows: np.ndarray, true: np.ndarray) -> dict:
