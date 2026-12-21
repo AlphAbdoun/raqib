@@ -63,7 +63,7 @@ raqib train --data data --dataset all --model lstm --members 5 --save-model mode
 
 The check engines (held out from training, calibration and early stopping, and run to failure) were replayed cycle by cycle through the service with the gradient boosting model. An alert's lead time is how many cycles before the last recorded cycle it first fired. Thresholds: warning at 30 predicted cycles, critical at 15, anomaly after 3 cycles above the healthy limit.
 
-| Set | Engines | RUL warning: engines, median lead, earliest-to-fail lead | RUL critical: median, min | Anomaly: engines, median lead |
+| Set | Engines | RUL warning: engines, median lead, shortest lead | RUL critical: median, min | Anomaly: engines, median lead |
 |---|---|---|---|---|
 | FD001 | 10 | 10 of 10, 30, 23 | 17, 13 | 10 of 10, 27.5 |
 | FD002 | 26 | 26 of 26, 28, 18 | 14.5, 9 | 21 of 26, 22 |
