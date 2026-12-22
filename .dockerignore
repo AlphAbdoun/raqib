@@ -1,0 +1,11 @@
+.git
+.github
+**/__pycache__
+**/node_modules
+dashboard/dist
+data
+models
+runs
+tests
+docs
+*.egg-info

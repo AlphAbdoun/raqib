@@ -1,0 +1,36 @@
+# docker compose up: fetches C-MAPSS, trains the FD001 model, serves it, streams a recorded fleet
+# into it and opens the dashboard on http://localhost:8080.
+services:
+  train:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    user: root
+    command: >
+      sh -c "raqib fetch --data /data &&
+             test -f /models/FD001_gbm/pipeline.json ||
+             raqib train --data /data --dataset FD001 --model gbm --save-model /models --runs /models/runs"
+    volumes: [data:/data, models:/models]
+
+  api:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    volumes: [models:/models:ro]
+    ports: ["8000:8000"]
+    depends_on:
+      train: { condition: service_completed_successfully }
+
+  replay:
+    build: { context: ., dockerfile: docker/api.Dockerfile }
+    command: >
+      raqib replay --data /data --dataset FD001 --part train
+      --engines 24 --spread 9 --delay 0.3 --url http://api:8000
+    volumes: [data:/data:ro]
+    depends_on:
+      api: { condition: service_healthy }
+
+  dashboard:
+    build: { context: ., dockerfile: docker/dashboard.Dockerfile }
+    ports: ["8080:80"]
+    depends_on: [api]
+
+volumes:
+  data:
+  models:
