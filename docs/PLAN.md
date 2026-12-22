@@ -21,5 +21,6 @@ Raqib estimates the remaining useful life (RUL) of turbofan engines from their s
 - Anomaly score from PCA monitoring (T2 and SPE) fitted on healthy cycles, PSI drift check against training statistics, alerts with lead times measured on held-out engines.
 
 ## Day 4: dashboard and packaging
-- React and TypeScript fleet view: engines ranked by risk, RUL trend with interval, sensor charts, alerts.
-- Docker Compose, CI, README with results.
+- React and TypeScript fleet view: engines ranked by risk, RUL trend with interval, sensor charts, alerts, drift.
+- Docker Compose stack that fetches the data, trains, serves, replays a fleet and serves the dashboard.
+- CI for the Python package, the dashboard and the images. README with results.
