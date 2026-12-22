@@ -115,10 +115,12 @@ class Fleet:
         rules = self.rules
         state.anomaly_streak = state.anomaly_streak + 1 if assessment.anomaly > rules.anomaly_limit else 0
 
+        left = round(assessment.rul)
+        remaining = f"About {left} cycle{'' if left == 1 else 's'} left"
         if assessment.rul <= rules.rul_critical:
-            self._raise(state, "rul", "critical", f"About {assessment.rul:.0f} cycles left: plan maintenance now")
+            self._raise(state, "rul", "critical", f"{remaining}: plan maintenance now")
         elif assessment.rul <= rules.rul_warning:
-            self._raise(state, "rul", "warning", f"About {assessment.rul:.0f} cycles left: schedule maintenance")
+            self._raise(state, "rul", "warning", f"{remaining}: schedule maintenance")
         else:
             self._clear(state.unit, "rul")
 
